@@ -8,6 +8,7 @@ const waveText = document.getElementById("wave-text");
 const zoneText = document.getElementById("zone-text");
 const abilityText = document.getElementById("ability-text");
 const shieldText = document.getElementById("shield-text");
+const switchesText = document.getElementById("switches-text");
 const bonusText = document.getElementById("bonus-text");
 const tutorialStepText = document.getElementById("tutorial-step-text");
 const tutorialProgress = document.getElementById("tutorial-progress");
@@ -38,6 +39,8 @@ const state = {
   activeZone: null,
   previousZoneId: null,
   lastVisitedZoneId: null,
+  successfulSwitches: 0,
+  targetZoneId: "magnet",
   survivalTimer: 0,
   bonusMessage: "",
   bonusTimer: 0,
@@ -229,6 +232,12 @@ function checkZoneCollisions() {
   }
 }
 
+function pickNextTargetZone(excludeId) {
+  const candidates = zones.filter((z) => z.id !== excludeId);
+  const next = candidates[Math.floor(Math.random() * candidates.length)];
+  state.targetZoneId = next.id;
+}
+
 function triggerBonus(amount, label) {
   state.score += amount;
   state.bonusMessage = `+${amount} ${label}`;
@@ -241,6 +250,8 @@ function updateSurvivalAndBonuses(dt) {
     state.survivalTimer -= 10;
     triggerBonus(25, "SURVIVAL");
   }
+  switchesText.textContent = `SWITCHES: ${state.successfulSwitches}`;
+
   if (state.bonusTimer > 0) {
     state.bonusTimer = Math.max(0, state.bonusTimer - dt);
   }
@@ -261,6 +272,11 @@ function applyZoneAbility(dt) {
     if (state.activeZone) {
       if (state.lastVisitedZoneId && state.lastVisitedZoneId !== currentId) {
         triggerBonus(15, "ZONE SWITCH");
+      }
+      if (state.level === 2 && currentId === state.targetZoneId) {
+        state.successfulSwitches += 1;
+        triggerBonus(20, "CORRECT ZONE");
+        pickNextTargetZone(currentId);
       }
       state.lastVisitedZoneId = currentId;
 
@@ -414,6 +430,8 @@ function startLevel2() {
   state.level2Timer = 30;
   state.level2Completed = false;
   state.tutorial.completed = false;
+  state.successfulSwitches = 0;
+  pickNextTargetZone(state.activeZone ? state.activeZone.id : null);
 
   player.x = ARENA.width / 2;
   player.y = ARENA.height / 2;
@@ -428,12 +446,14 @@ function startLevel2() {
 
 function updateLevel2(dt) {
   state.level2Timer = Math.max(0, state.level2Timer - dt);
-  tutorialStepText.textContent = "Level 2: Survive the faster hazards until time expires!";
+  const targetZone = zones.find((z) => z.id === state.targetZoneId);
+  const targetLabel = targetZone ? `${targetZone.label} (${targetZone.ability})` : "ANY ZONE";
+  tutorialStepText.textContent = `Challenge: Switch to ${targetLabel}`;
   tutorialProgress.textContent = `TIME: ${state.level2Timer.toFixed(1)}s`;
 
   if (state.level2Timer <= 0 && !state.level2Completed) {
     state.level2Completed = true;
-    finalScoreText.textContent = `You survived Level 2! Final Score: ${Math.floor(state.score)}`;
+    finalScoreText.textContent = `You survived Level 2! Score: ${Math.floor(state.score)} | Switches: ${state.successfulSwitches}`;
     level2CompleteOverlay.classList.remove("hidden");
   }
 }
@@ -457,6 +477,8 @@ function restartTutorial() {
   state.activeZone = null;
   state.previousZoneId = null;
   state.lastVisitedZoneId = null;
+  state.successfulSwitches = 0;
+  state.targetZoneId = "magnet";
   state.survivalTimer = 0;
   state.bonusMessage = "";
   state.bonusTimer = 0;
@@ -519,6 +541,8 @@ function updateHUD() {
     shieldText.style.color = "#3fb950";
     shieldText.style.borderColor = "#3fb950";
   }
+
+  switchesText.textContent = `SWITCHES: ${state.successfulSwitches}`;
 
   if (state.bonusTimer > 0) {
     bonusText.style.display = "inline-block";
