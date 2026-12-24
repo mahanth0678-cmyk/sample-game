@@ -24,6 +24,9 @@ const playAgainL3Btn = document.getElementById("play-again-l3-btn");
 const level4CompleteOverlay = document.getElementById("level4-complete");
 const level4ScoreText = document.getElementById("level4-score-text");
 const playAgainL4Btn = document.getElementById("play-again-l4-btn");
+const level5CompleteOverlay = document.getElementById("level5-complete");
+const level5ScoreText = document.getElementById("level5-score-text");
+const playAgainL5Btn = document.getElementById("play-again-l5-btn");
 const gameOverOverlay = document.getElementById("game-over");
 const retryBtn = document.getElementById("retry-btn");
 
@@ -46,6 +49,8 @@ const state = {
   level3Completed: false,
   level4Timer: 60,
   level4Completed: false,
+  level5Timer: 75,
+  level5Completed: false,
   objectiveTimer: 10,
   gameOver: false,
   activeZone: null,
@@ -84,6 +89,7 @@ const hazards = [
   { x: 180, y: 140, radius: 13, vx: 160, vy: 120, pattern: "patrol", color: "#f85149" },
   { x: 780, y: 480, radius: 13, vx: -160, vy: -120, pattern: "patrol", color: "#f85149" },
   { x: 480, y: 300, radius: 15, vx: 0, vy: 0, pattern: "orbit", angle: 0, orbitRadius: 150, color: "#ff7b72" },
+  { x: 480, y: 300, radius: 15, vx: 0, vy: 0, pattern: "orbit", angle: Math.PI, orbitRadius: 215, orbitSpeed: -2.1, finalOnly: true, color: "#d2a8ff" },
 ];
 
 // Golden bonus orb for high-value scoring challenge
@@ -410,14 +416,15 @@ function applyZoneAbility(dt) {
 }
 
 function updateHazards(dt) {
-  const levelMult = state.level === 3 ? 1.45 : state.level === 2 ? 1.35 : 1.15;
+  const levelMult = state.level === 5 ? 1.55 : state.level === 4 ? 1.5 : state.level === 3 ? 1.45 : state.level === 2 ? 1.35 : 1.15;
   const activeAbilityId = state.activeZone ? state.activeZone.id : (state.abilityBuffTimer > 0 && state.abilityBuffZone ? state.abilityBuffZone.id : null);
   const frostMult = activeAbilityId === "frost" ? 0.55 : 1;
   const speedMult = levelMult * frostMult * (1 + Math.min(0.6, state.elapsedTime / 60));
 
   for (const h of hazards) {
+    if (h.finalOnly && state.level < 5) continue;
     if (h.pattern === "orbit") {
-      h.angle += 1.8 * speedMult * dt;
+      h.angle += (h.orbitSpeed || 1.8) * speedMult * dt;
       h.x = ARENA.width / 2 + Math.cos(h.angle) * h.orbitRadius;
       h.y = ARENA.height / 2 + Math.sin(h.angle) * h.orbitRadius;
     } else if (h.pattern === "sine") {
@@ -466,6 +473,7 @@ function checkHazardCollisions(dt) {
   }
 
   for (const h of hazards) {
+    if (h.finalOnly && state.level < 5) continue;
     const distance = Math.hypot(player.x - h.x, player.y - h.y);
     if (distance <= player.radius + h.radius) {
       state.collisions += 1;
@@ -595,6 +603,8 @@ function startLevel3() {
   state.level3Completed = false;
   state.level4Timer = 60;
   state.level4Completed = false;
+  state.level5Timer = 75;
+  state.level5Completed = false;
   state.objectiveTimer = 10;
   pickNextTargetZone(state.activeZone ? state.activeZone.id : null);
 
@@ -634,6 +644,8 @@ function startLevel4() {
   state.wave = 4;
   state.level4Timer = 60;
   state.level4Completed = false;
+  state.level5Timer = 75;
+  state.level5Completed = false;
   state.objectiveTimer = 10;
   pickNextTargetZone(state.activeZone ? state.activeZone.id : null);
 
@@ -668,6 +680,45 @@ function updateLevel4(dt) {
   }
 }
 
+function startLevel5() {
+  state.level = 5;
+  state.wave = 5;
+  state.level5Timer = 75;
+  state.level5Completed = false;
+  state.objectiveTimer = 10;
+  pickNextTargetZone(state.activeZone ? state.activeZone.id : null);
+
+  player.x = ARENA.width / 2;
+  player.y = ARENA.height / 2;
+  player.hp = player.maxHp;
+  player.invulnTimer = 0;
+  player.shieldTimer = 0;
+  player.shieldCooldown = 0;
+
+  level4CompleteOverlay.classList.add("hidden");
+  updateHUD();
+}
+
+function updateLevel5(dt) {
+  state.level5Timer = Math.max(0, state.level5Timer - dt);
+  state.objectiveTimer -= dt;
+  if (state.objectiveTimer <= 0) {
+    state.objectiveTimer = 10;
+    pickNextTargetZone(state.targetZoneId);
+  }
+
+  const targetZone = zones.find((z) => z.id === state.targetZoneId);
+  const targetLabel = targetZone ? `${targetZone.label} (${targetZone.ability})` : "ANY ZONE";
+  tutorialStepText.textContent = `FINAL ARENA (${state.objectiveTimer.toFixed(1)}s): Switch to ${targetLabel}`;
+  tutorialProgress.textContent = `FINAL: ${state.level5Timer.toFixed(1)}s`;
+
+  if (state.level5Timer <= 0 && !state.level5Completed) {
+    state.level5Completed = true;
+    level5ScoreText.textContent = `You conquered the Final Arena! Score: ${Math.floor(state.score)} | Switches: ${state.successfulSwitches} | Hits: ${state.collisions}`;
+    level5CompleteOverlay.classList.remove("hidden");
+  }
+}
+
 function restartTutorial() {
   state.level = 1;
   state.wave = 1;
@@ -677,6 +728,8 @@ function restartTutorial() {
   state.level3Completed = false;
   state.level4Timer = 60;
   state.level4Completed = false;
+  state.level5Timer = 75;
+  state.level5Completed = false;
   state.objectiveTimer = 10;
 
   player.x = ARENA.width / 2;
@@ -723,6 +776,7 @@ function restartTutorial() {
   level2CompleteOverlay.classList.add("hidden");
   level3CompleteOverlay.classList.add("hidden");
   level4CompleteOverlay.classList.add("hidden");
+  level5CompleteOverlay.classList.add("hidden");
   gameOverOverlay.classList.add("hidden");
   updateHUD();
   updateTutorial();
@@ -731,7 +785,8 @@ function restartTutorial() {
 restartBtn.addEventListener("click", startLevel2);
 playAgainBtn.addEventListener("click", startLevel3);
 playAgainL3Btn.addEventListener("click", startLevel4);
-playAgainL4Btn.addEventListener("click", restartTutorial);
+playAgainL4Btn.addEventListener("click", startLevel5);
+playAgainL5Btn.addEventListener("click", restartTutorial);
 retryBtn.addEventListener("click", restartTutorial);
 
 function updateHUD() {
@@ -967,6 +1022,7 @@ function drawOrbs(now) {
 function drawHazards(now) {
   const spin = now / 180;
   for (const h of hazards) {
+    if (h.finalOnly && state.level < 5) continue;
     ctx.save();
     ctx.translate(h.x, h.y);
     ctx.rotate(spin);
@@ -1047,7 +1103,8 @@ function gameLoop(now) {
     (state.level === 1 && state.tutorial.completed) ||
     (state.level === 2 && state.level2Completed) ||
     (state.level === 3 && state.level3Completed) ||
-    (state.level === 4 && state.level4Completed);
+    (state.level === 4 && state.level4Completed) ||
+    (state.level === 5 && state.level5Completed);
 
   if (!isPaused) {
     updatePlayer(dt);
@@ -1063,8 +1120,10 @@ function gameLoop(now) {
       updateLevel2(dt);
     } else if (state.level === 3) {
       updateLevel3(dt);
-    } else {
+    } else if (state.level === 4) {
       updateLevel4(dt);
+    } else {
+      updateLevel5(dt);
     }
   }
   updateHUD();
