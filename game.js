@@ -7,6 +7,7 @@ const scoreText = document.getElementById("score-text");
 const waveText = document.getElementById("wave-text");
 const zoneText = document.getElementById("zone-text");
 const abilityText = document.getElementById("ability-text");
+const shieldText = document.getElementById("shield-text");
 const tutorialStepText = document.getElementById("tutorial-step-text");
 const tutorialProgress = document.getElementById("tutorial-progress");
 const tutorialCompleteOverlay = document.getElementById("tutorial-complete");
@@ -104,6 +105,8 @@ const player = {
   hp: 100,
   maxHp: 100,
   invulnTimer: 0,
+  shieldTimer: 0,
+  shieldCooldown: 0,
   color: "#58a6ff",
 };
 
@@ -113,6 +116,21 @@ window.addEventListener("keydown", (e) => {
   if (["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright"].includes(key)) {
     e.preventDefault();
     state.keys.add(key);
+  }
+  if (e.code === "Space" && !state.gameOver && !state.tutorial.completed) {
+    e.preventDefault();
+    if (player.shieldTimer <= 0 && player.shieldCooldown <= 0) {
+      player.shieldTimer = 2.5;
+      player.shieldCooldown = 8.0;
+      state.abilityBursts.push({
+        x: player.x,
+        y: player.y,
+        radius: player.radius,
+        maxRadius: player.radius + 44,
+        alpha: 0.95,
+        color: "#79c0ff",
+      });
+    }
   }
 });
 
@@ -179,6 +197,13 @@ function checkZoneCollisions() {
 }
 
 function applyZoneAbility(dt) {
+  if (player.shieldTimer > 0) {
+    player.shieldTimer = Math.max(0, player.shieldTimer - dt);
+  }
+  if (player.shieldCooldown > 0) {
+    player.shieldCooldown = Math.max(0, player.shieldCooldown - dt);
+  }
+
   const currentId = state.activeZone ? state.activeZone.id : null;
 
   // Trigger visual burst when entering a new zone
@@ -211,7 +236,9 @@ function applyZoneAbility(dt) {
       player.speed = player.baseSpeed * 1.65;
       break;
     case "hazard":
-      player.hp = Math.max(0, player.hp - 12 * dt);
+      if (player.shieldTimer <= 0) {
+        player.hp = Math.max(0, player.hp - 12 * dt);
+      }
       state.score += 30 * dt;
       break;
   }
@@ -241,6 +268,9 @@ function updateHazards(dt) {
 function checkHazardCollisions(dt) {
   if (player.invulnTimer > 0) {
     player.invulnTimer = Math.max(0, player.invulnTimer - dt);
+    return;
+  }
+  if (player.shieldTimer > 0) {
     return;
   }
 
@@ -311,6 +341,8 @@ function restartTutorial() {
   player.hp = player.maxHp;
   player.speed = player.baseSpeed;
   player.invulnTimer = 0;
+  player.shieldTimer = 0;
+  player.shieldCooldown = 0;
 
   state.score = 0;
   state.gameOver = false;
@@ -357,6 +389,20 @@ function updateHUD() {
     abilityText.textContent = "ABILITY: NONE";
     abilityText.style.color = "";
     abilityText.style.borderColor = "";
+  }
+
+  if (player.shieldTimer > 0) {
+    shieldText.textContent = `SHIELD: ${player.shieldTimer.toFixed(1)}s`;
+    shieldText.style.color = "#79c0ff";
+    shieldText.style.borderColor = "#79c0ff";
+  } else if (player.shieldCooldown > 0) {
+    shieldText.textContent = `SHIELD: CD ${player.shieldCooldown.toFixed(1)}s`;
+    shieldText.style.color = "#8b9bb4";
+    shieldText.style.borderColor = "#30363d";
+  } else {
+    shieldText.textContent = "SHIELD: READY";
+    shieldText.style.color = "#3fb950";
+    shieldText.style.borderColor = "#3fb950";
   }
 }
 
@@ -429,6 +475,20 @@ function drawZones(now) {
 }
 
 function drawAbilityEffects(dt) {
+  // Temporary shield barrier around player
+  if (player.shieldTimer > 0) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(player.x, player.y, player.radius + 15, 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(121, 192, 255, 0.14)";
+    ctx.fill();
+    ctx.strokeStyle = "#79c0ff";
+    ctx.lineWidth = 2.5;
+    ctx.setLineDash([6, 4]);
+    ctx.stroke();
+    ctx.restore();
+  }
+
   // Active ability aura around player
   if (state.activeZone) {
     ctx.save();
