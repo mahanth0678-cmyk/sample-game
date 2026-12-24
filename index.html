@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Arena Game — Phase 1</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="game-container">
+    <!-- Starting HUD -->
+    <header id="hud" aria-label="Game HUD">
+      <div class="hud-group">
+        <div class="hud-label">HP</div>
+        <div class="health-bar-track">
+          <div id="health-bar-fill" class="health-bar-fill" style="width: 100%"></div>
+        </div>
+        <span id="health-text" class="hud-value">100 / 100</span>
+      </div>
+
+      <div class="hud-group hud-center">
+        <span class="hud-badge">PHASE 1</span>
+        <span id="wave-text" class="hud-value">WAVE 1</span>
+      </div>
+
+      <div class="hud-group hud-right">
+        <span class="hud-label">SCORE</span>
+        <span id="score-text" class="hud-value">0</span>
+      </div>
+    </header>
+
+    <!-- Single-Screen Arena -->
+    <canvas id="arena" width="960" height="600"></canvas>
+
+    <!-- Controls Hint -->
+    <footer id="controls-hint">
+      <span>Move: <strong>WASD</strong> or <strong>Arrow Keys</strong></span>
+      <span>Aim: <strong>Mouse</strong></span>
+    </footer>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>

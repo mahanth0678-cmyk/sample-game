@@ -1,0 +1,109 @@
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background-color: #0b0e14;
+  color: #e6edf3;
+  font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+#game-container {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  max-width: 100vw;
+  max-height: 100vh;
+  padding: 12px;
+}
+
+#hud {
+  width: 100%;
+  max-width: 960px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 16px;
+  background: #131924;
+  border: 1px solid #263145;
+  border-radius: 8px;
+}
+
+.hud-group {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.hud-label {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #8b9bb4;
+}
+
+.hud-value {
+  font-size: 15px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: #f0f6fc;
+}
+
+.hud-badge {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  padding: 3px 8px;
+  border-radius: 4px;
+  background: #1f6feb33;
+  color: #58a6ff;
+  border: 1px solid #388bfd66;
+}
+
+.health-bar-track {
+  width: 150px;
+  height: 12px;
+  background: #1f2937;
+  border-radius: 6px;
+  overflow: hidden;
+  border: 1px solid #30363d;
+}
+
+.health-bar-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #2ea043, #3fb950);
+  transition: width 0.15s ease-out;
+}
+
+#arena {
+  display: block;
+  max-width: 100%;
+  max-height: calc(100vh - 120px);
+  aspect-ratio: 960 / 600;
+  background: #0f141d;
+  border: 2px solid #388bfd;
+  border-radius: 6px;
+  box-shadow: 0 0 24px rgba(56, 139, 253, 0.15);
+  cursor: crosshair;
+}
+
+#controls-hint {
+  display: flex;
+  gap: 24px;
+  font-size: 12px;
+  color: #8b9bb4;
+}
+
+#controls-hint strong {
+  color: #c9d1d9;
+}
