@@ -71,14 +71,25 @@ const state = {
   mouse: { x: ARENA.width / 2, y: ARENA.height / 2 },
 };
 
-// Moving arena hazards (5 simultaneous with crossing patterns)
+// Moving arena hazards (6 simultaneous with crossing & orbit patterns)
 const hazards = [
-  { x: 240, y: 240, radius: 14, vx: 155, vy: 0, pattern: "patrol", color: "#ff7b72" },
-  { x: 720, y: 360, radius: 14, vx: 0, vy: 145, pattern: "sine", phase: 0, color: "#ff7b72" },
-  { x: 480, y: 120, radius: 16, vx: 120, vy: 110, pattern: "seeker", turnTimer: 2.0, color: "#ffa657" },
-  { x: 180, y: 140, radius: 13, vx: 140, vy: 105, pattern: "patrol", color: "#f85149" },
-  { x: 780, y: 480, radius: 13, vx: -140, vy: -105, pattern: "patrol", color: "#f85149" },
+  { x: 240, y: 240, radius: 14, vx: 175, vy: 0, pattern: "patrol", color: "#ff7b72" },
+  { x: 720, y: 360, radius: 14, vx: 0, vy: 165, pattern: "sine", phase: 0, color: "#ff7b72" },
+  { x: 480, y: 120, radius: 16, vx: 140, vy: 125, pattern: "seeker", turnTimer: 1.8, color: "#ffa657" },
+  { x: 180, y: 140, radius: 13, vx: 160, vy: 120, pattern: "patrol", color: "#f85149" },
+  { x: 780, y: 480, radius: 13, vx: -160, vy: -120, pattern: "patrol", color: "#f85149" },
+  { x: 480, y: 300, radius: 15, vx: 0, vy: 0, pattern: "orbit", angle: 0, orbitRadius: 150, color: "#ff7b72" },
 ];
+
+// Golden bonus orb for high-value scoring challenge
+const goldenOrb = {
+  x: 480,
+  y: 300,
+  radius: 12,
+  active: false,
+  timer: 0,
+  cooldown: 7,
+};
 
 // Collectible score orbs
 const orbs = [
@@ -288,6 +299,24 @@ function updateSurvivalAndBonuses(dt) {
       state.surgeTimer = 5.0;
     }
   }
+
+  // Golden bonus orb spawn/despawn
+  if (goldenOrb.active) {
+    goldenOrb.timer -= dt;
+    if (goldenOrb.timer <= 0) {
+      goldenOrb.active = false;
+      goldenOrb.cooldown = 9;
+    }
+  } else {
+    goldenOrb.cooldown -= dt;
+    if (goldenOrb.cooldown <= 0) {
+      const pad = ARENA.wallThickness + 80;
+      goldenOrb.x = pad + Math.random() * (ARENA.width - pad * 2);
+      goldenOrb.y = pad + Math.random() * (ARENA.height - pad * 2);
+      goldenOrb.active = true;
+      goldenOrb.timer = 6.0;
+    }
+  }
 }
 
 function applyZoneAbility(dt) {
@@ -376,13 +405,17 @@ function applyZoneAbility(dt) {
 }
 
 function updateHazards(dt) {
-  const levelMult = state.level === 2 ? 1.25 : 1;
+  const levelMult = state.level === 3 ? 1.45 : state.level === 2 ? 1.35 : 1.15;
   const activeAbilityId = state.activeZone ? state.activeZone.id : (state.abilityBuffTimer > 0 && state.abilityBuffZone ? state.abilityBuffZone.id : null);
   const frostMult = activeAbilityId === "frost" ? 0.55 : 1;
   const speedMult = levelMult * frostMult * (1 + Math.min(0.6, state.elapsedTime / 60));
 
   for (const h of hazards) {
-    if (h.pattern === "sine") {
+    if (h.pattern === "orbit") {
+      h.angle += 1.8 * speedMult * dt;
+      h.x = ARENA.width / 2 + Math.cos(h.angle) * h.orbitRadius;
+      h.y = ARENA.height / 2 + Math.sin(h.angle) * h.orbitRadius;
+    } else if (h.pattern === "sine") {
       h.phase += dt * 4;
       h.x += Math.cos(h.phase) * 90 * speedMult * dt;
       h.y += h.vy * speedMult * dt;
@@ -475,6 +508,15 @@ function checkOrbCollisions(dt) {
       orb.collected = true;
       orb.respawnTimer = 4.0;
       state.score += state.level === 3 ? 15 : 10;
+    }
+  }
+
+  if (goldenOrb.active) {
+    const gDist = Math.hypot(player.x - goldenOrb.x, player.y - goldenOrb.y);
+    if (gDist <= player.radius + goldenOrb.radius) {
+      goldenOrb.active = false;
+      goldenOrb.cooldown = 9;
+      triggerBonus(50, "GOLDEN ORB");
     }
   }
 }
@@ -625,6 +667,9 @@ function restartTutorial() {
     orb.collected = false;
     orb.respawnTimer = 0;
   }
+  goldenOrb.active = false;
+  goldenOrb.timer = 0;
+  goldenOrb.cooldown = 7;
 
   tutorialCompleteOverlay.classList.add("hidden");
   level2CompleteOverlay.classList.add("hidden");
@@ -812,6 +857,23 @@ function drawAbilityEffects(dt) {
     ctx.stroke();
     ctx.restore();
   }
+
+  if (goldenOrb.active) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(goldenOrb.x, goldenOrb.y + bob, goldenOrb.radius + 6, 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(210, 153, 34, 0.28)";
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.arc(goldenOrb.x, goldenOrb.y + bob, goldenOrb.radius, 0, Math.PI * 2);
+    ctx.fillStyle = "#d29922";
+    ctx.fill();
+    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = "#f0f6fc";
+    ctx.stroke();
+    ctx.restore();
+  }
 }
 
 function drawOrbs(now) {
@@ -829,6 +891,23 @@ function drawOrbs(now) {
     ctx.fillStyle = "#79c0ff";
     ctx.fill();
     ctx.lineWidth = 2;
+    ctx.strokeStyle = "#f0f6fc";
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  if (goldenOrb.active) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(goldenOrb.x, goldenOrb.y + bob, goldenOrb.radius + 6, 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(210, 153, 34, 0.28)";
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.arc(goldenOrb.x, goldenOrb.y + bob, goldenOrb.radius, 0, Math.PI * 2);
+    ctx.fillStyle = "#d29922";
+    ctx.fill();
+    ctx.lineWidth = 2.5;
     ctx.strokeStyle = "#f0f6fc";
     ctx.stroke();
     ctx.restore();
