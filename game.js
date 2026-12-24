@@ -42,6 +42,9 @@ const state = {
   successfulSwitches: 0,
   targetZoneId: "magnet",
   survivalTimer: 0,
+  elapsedTime: 0,
+  shakeTimer: 0,
+  damageFlash: 0,
   bonusMessage: "",
   bonusTimer: 0,
   abilityBursts: [],
@@ -57,9 +60,9 @@ const state = {
 
 // Moving arena hazards
 const hazards = [
-  { x: 240, y: 240, radius: 14, vx: 150, vy: 0, color: "#ff7b72" },    // Horizontal patrol
-  { x: 720, y: 360, radius: 14, vx: 0, vy: 140, color: "#ff7b72" },    // Vertical patrol
-  { x: 480, y: 120, radius: 16, vx: 120, vy: 110, color: "#ffa657" },  // Diagonal bounce
+  { x: 240, y: 240, radius: 14, vx: 150, vy: 0, pattern: "patrol", color: "#ff7b72" },
+  { x: 720, y: 360, radius: 14, vx: 0, vy: 140, pattern: "sine", phase: 0, color: "#ff7b72" },
+  { x: 480, y: 120, radius: 16, vx: 120, vy: 110, pattern: "seeker", turnTimer: 2.0, color: "#ffa657" },
 ];
 
 // Collectible score orbs
@@ -316,12 +319,32 @@ function applyZoneAbility(dt) {
 }
 
 function updateHazards(dt) {
+  state.elapsedTime += dt;
+  const gradualScale = 1 + Math.min(0.6, state.elapsedTime / 60);
   const levelMult = state.level === 2 ? 1.25 : 1;
   const frostMult = state.activeZone && state.activeZone.id === "frost" ? 0.55 : 1;
-  const speedMult = levelMult * frostMult;
+  const speedMult = levelMult * frostMult * gradualScale;
+
   for (const h of hazards) {
-    h.x += h.vx * speedMult * dt;
-    h.y += h.vy * speedMult * dt;
+    if (h.pattern === "sine") {
+      h.phase += dt * 4;
+      h.x += Math.cos(h.phase) * 90 * speedMult * dt;
+      h.y += h.vy * speedMult * dt;
+    } else if (h.pattern === "seeker") {
+      h.turnTimer -= dt;
+      if (h.turnTimer <= 0) {
+        h.turnTimer = 2.2;
+        const angle = Math.atan2(player.y - h.y, player.x - h.x);
+        const speed = Math.hypot(h.vx, h.vy) || 150;
+        h.vx = Math.cos(angle) * speed;
+        h.vy = Math.sin(angle) * speed;
+      }
+      h.x += h.vx * speedMult * dt;
+      h.y += h.vy * speedMult * dt;
+    } else {
+      h.x += h.vx * speedMult * dt;
+      h.y += h.vy * speedMult * dt;
+    }
 
     const minX = ARENA.wallThickness + h.radius;
     const maxX = ARENA.width - ARENA.wallThickness - h.radius;
@@ -353,6 +376,8 @@ function checkHazardCollisions(dt) {
     if (distance <= player.radius + h.radius) {
       player.hp = Math.max(0, player.hp - 20);
       player.invulnTimer = 0.8;
+      state.shakeTimer = 0.25;
+      state.damageFlash = 0.35;
       state.abilityBursts.push({
         x: player.x,
         y: player.y,
@@ -480,6 +505,9 @@ function restartTutorial() {
   state.successfulSwitches = 0;
   state.targetZoneId = "magnet";
   state.survivalTimer = 0;
+  state.elapsedTime = 0;
+  state.shakeTimer = 0;
+  state.damageFlash = 0;
   state.bonusMessage = "";
   state.bonusTimer = 0;
   state.abilityBursts = [];
@@ -791,12 +819,27 @@ function gameLoop(now) {
   }
   updateHUD();
 
+  if (state.shakeTimer > 0) state.shakeTimer = Math.max(0, state.shakeTimer - dt);
+  if (state.damageFlash > 0) state.damageFlash = Math.max(0, state.damageFlash - dt);
+
+  ctx.save();
+  if (state.shakeTimer > 0) {
+    const mag = 6 * (state.shakeTimer / 0.25);
+    ctx.translate((Math.random() - 0.5) * mag * 2, (Math.random() - 0.5) * mag * 2);
+  }
+
   drawArena();
   drawZones(now);
   drawOrbs(now);
   drawHazards(now);
   drawAbilityEffects(dt);
   drawPlayer();
+
+  if (state.damageFlash > 0) {
+    ctx.fillStyle = `rgba(248, 81, 73, ${state.damageFlash * 0.6})`;
+    ctx.fillRect(0, 0, ARENA.width, ARENA.height);
+  }
+  ctx.restore();
 
   requestAnimationFrame(gameLoop);
 }
