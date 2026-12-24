@@ -10,6 +10,7 @@ const abilityText = document.getElementById("ability-text");
 const shieldText = document.getElementById("shield-text");
 const switchesText = document.getElementById("switches-text");
 const collisionsText = document.getElementById("collisions-text");
+const comboText = document.getElementById("combo-text");
 const bonusText = document.getElementById("bonus-text");
 const tutorialStepText = document.getElementById("tutorial-step-text");
 const tutorialProgress = document.getElementById("tutorial-progress");
@@ -63,6 +64,9 @@ const state = {
   surgeCooldown: 6,
   successfulSwitches: 0,
   collisions: 0,
+  comboMultiplier: 1,
+  comboTimer: 0,
+  abilitiesUsed: new Set(),
   targetZoneId: "magnet",
   survivalTimer: 0,
   elapsedTime: 0,
@@ -198,6 +202,11 @@ window.addEventListener("keydown", (e) => {
     if (player.shieldTimer <= 0 && player.shieldCooldown <= 0) {
       player.shieldTimer = 2.5;
       player.shieldCooldown = 8.0;
+      state.abilitiesUsed.add("shield");
+      if (state.activeZone) {
+        state.comboMultiplier = Math.min(3, state.comboMultiplier + 1);
+        state.comboTimer = 4.5;
+      }
       state.abilityBursts.push({
         x: player.x,
         y: player.y,
@@ -279,13 +288,20 @@ function pickNextTargetZone(excludeId) {
 }
 
 function triggerBonus(amount, label) {
-  state.score += amount;
-  state.bonusMessage = `+${amount} ${label}`;
+  const total = amount * state.comboMultiplier;
+  state.score += total;
+  state.bonusMessage = state.comboMultiplier > 1 ? `+${total} ${label} (${state.comboMultiplier}x)` : `+${total} ${label}`;
   state.bonusTimer = 2.0;
 }
 
 function updateSurvivalAndBonuses(dt) {
   state.elapsedTime += dt;
+  if (state.comboTimer > 0) {
+    state.comboTimer = Math.max(0, state.comboTimer - dt);
+    if (state.comboTimer <= 0) {
+      state.comboMultiplier = 1;
+    }
+  }
   state.survivalTimer += dt;
   if (state.survivalTimer >= 10) {
     state.survivalTimer -= 10;
@@ -345,6 +361,7 @@ function applyZoneAbility(dt) {
     if (state.activeZone) {
       state.abilityBuffZone = state.activeZone;
       state.abilityBuffTimer = 3.5;
+      state.abilitiesUsed.add(state.activeZone.id);
 
       if (state.surgeZoneId === currentId && state.surgeTimer > 0) {
         triggerBonus(40, "SURGE");
@@ -354,6 +371,10 @@ function applyZoneAbility(dt) {
       }
 
       if (state.lastVisitedZoneId && state.lastVisitedZoneId !== currentId) {
+        if (state.comboTimer > 0) {
+          state.comboMultiplier = Math.min(3, state.comboMultiplier + 1);
+        }
+        state.comboTimer = 4.5;
         triggerBonus(15, "ZONE SWITCH");
       }
       if (state.level >= 2 && currentId === state.targetZoneId) {
@@ -714,7 +735,8 @@ function updateLevel5(dt) {
 
   if (state.level5Timer <= 0 && !state.level5Completed) {
     state.level5Completed = true;
-    level5ScoreText.textContent = `You conquered the Final Arena! Score: ${Math.floor(state.score)} | Switches: ${state.successfulSwitches} | Hits: ${state.collisions}`;
+    const mastery = state.abilitiesUsed.size >= 6 ? "MASTERED!" : `${state.abilitiesUsed.size}/6 Abilities`;
+    level5ScoreText.textContent = `You conquered the Final Arena! Score: ${Math.floor(state.score)} | Switches: ${state.successfulSwitches} | ${mastery}`;
     level5CompleteOverlay.classList.remove("hidden");
   }
 }
@@ -752,6 +774,9 @@ function restartTutorial() {
   state.surgeCooldown = 6;
   state.successfulSwitches = 0;
   state.collisions = 0;
+  state.comboMultiplier = 1;
+  state.comboTimer = 0;
+  state.abilitiesUsed.clear();
   state.targetZoneId = "magnet";
   state.survivalTimer = 0;
   state.elapsedTime = 0;
@@ -824,6 +849,9 @@ function updateHUD() {
 
   switchesText.textContent = `SWITCHES: ${state.successfulSwitches}`;
   collisionsText.textContent = `HITS: ${state.collisions}`;
+  comboText.textContent = `COMBO: ${state.comboMultiplier}x`;
+  comboText.style.color = state.comboMultiplier > 1 ? "#d29922" : "";
+  comboText.style.borderColor = state.comboMultiplier > 1 ? "#d29922" : "";
 
   if (state.bonusTimer > 0) {
     bonusText.style.display = "inline-block";
