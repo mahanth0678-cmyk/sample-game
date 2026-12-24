@@ -9,6 +9,7 @@ const zoneText = document.getElementById("zone-text");
 const abilityText = document.getElementById("ability-text");
 const shieldText = document.getElementById("shield-text");
 const switchesText = document.getElementById("switches-text");
+const collisionsText = document.getElementById("collisions-text");
 const bonusText = document.getElementById("bonus-text");
 const tutorialStepText = document.getElementById("tutorial-step-text");
 const tutorialProgress = document.getElementById("tutorial-progress");
@@ -46,6 +47,7 @@ const state = {
   previousZoneId: null,
   lastVisitedZoneId: null,
   successfulSwitches: 0,
+  collisions: 0,
   targetZoneId: "magnet",
   survivalTimer: 0,
   elapsedTime: 0,
@@ -64,11 +66,13 @@ const state = {
   mouse: { x: ARENA.width / 2, y: ARENA.height / 2 },
 };
 
-// Moving arena hazards
+// Moving arena hazards (5 simultaneous with crossing patterns)
 const hazards = [
-  { x: 240, y: 240, radius: 14, vx: 150, vy: 0, pattern: "patrol", color: "#ff7b72" },
-  { x: 720, y: 360, radius: 14, vx: 0, vy: 140, pattern: "sine", phase: 0, color: "#ff7b72" },
+  { x: 240, y: 240, radius: 14, vx: 155, vy: 0, pattern: "patrol", color: "#ff7b72" },
+  { x: 720, y: 360, radius: 14, vx: 0, vy: 145, pattern: "sine", phase: 0, color: "#ff7b72" },
   { x: 480, y: 120, radius: 16, vx: 120, vy: 110, pattern: "seeker", turnTimer: 2.0, color: "#ffa657" },
+  { x: 180, y: 140, radius: 13, vx: 140, vy: 105, pattern: "patrol", color: "#f85149" },
+  { x: 780, y: 480, radius: 13, vx: -140, vy: -105, pattern: "patrol", color: "#f85149" },
 ];
 
 // Collectible score orbs
@@ -260,6 +264,7 @@ function updateSurvivalAndBonuses(dt) {
     triggerBonus(25, "SURVIVAL");
   }
   switchesText.textContent = `SWITCHES: ${state.successfulSwitches}`;
+  collisionsText.textContent = `HITS: ${state.collisions}`;
 
   if (state.bonusTimer > 0) {
     state.bonusTimer = Math.max(0, state.bonusTimer - dt);
@@ -385,6 +390,7 @@ function checkHazardCollisions(dt) {
   for (const h of hazards) {
     const distance = Math.hypot(player.x - h.x, player.y - h.y);
     if (distance <= player.radius + h.radius) {
+      state.collisions += 1;
       player.hp = Math.max(0, player.hp - 20);
       player.invulnTimer = 0.8;
       state.shakeTimer = 0.25;
@@ -556,6 +562,7 @@ function restartTutorial() {
   state.previousZoneId = null;
   state.lastVisitedZoneId = null;
   state.successfulSwitches = 0;
+  state.collisions = 0;
   state.targetZoneId = "magnet";
   state.survivalTimer = 0;
   state.elapsedTime = 0;
@@ -626,6 +633,7 @@ function updateHUD() {
   }
 
   switchesText.textContent = `SWITCHES: ${state.successfulSwitches}`;
+  collisionsText.textContent = `HITS: ${state.collisions}`;
 
   if (state.bonusTimer > 0) {
     bonusText.style.display = "inline-block";
