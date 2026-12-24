@@ -103,6 +103,28 @@ const zones = [
     fill: "rgba(248, 81, 73, 0.16)",
     activeFill: "rgba(248, 81, 73, 0.32)",
   },
+  {
+    id: "magnet",
+    label: "MAGNET ZONE",
+    ability: "ORBIT MAGNET",
+    x: 170,
+    y: 440,
+    radius: 62,
+    color: "#a371f7",
+    fill: "rgba(163, 113, 247, 0.16)",
+    activeFill: "rgba(163, 113, 247, 0.32)",
+  },
+  {
+    id: "frost",
+    label: "FROST ZONE",
+    ability: "CRYO FIELD",
+    x: 790,
+    y: 440,
+    radius: 62,
+    color: "#39c5cf",
+    fill: "rgba(57, 197, 207, 0.16)",
+    activeFill: "rgba(57, 197, 207, 0.32)",
+  },
 ];
 
 // Player character
@@ -278,7 +300,9 @@ function applyZoneAbility(dt) {
 }
 
 function updateHazards(dt) {
-  const speedMult = state.level === 2 ? 1.25 : 1;
+  const levelMult = state.level === 2 ? 1.25 : 1;
+  const frostMult = state.activeZone && state.activeZone.id === "frost" ? 0.55 : 1;
+  const speedMult = levelMult * frostMult;
   for (const h of hazards) {
     h.x += h.vx * speedMult * dt;
     h.y += h.vy * speedMult * dt;
@@ -343,6 +367,11 @@ function checkOrbCollisions(dt) {
       continue;
     }
     const distance = Math.hypot(player.x - orb.x, player.y - orb.y);
+    if (state.activeZone && state.activeZone.id === "magnet" && distance < 240 && distance > 1) {
+      const pull = 220 * dt;
+      orb.x += ((player.x - orb.x) / distance) * pull;
+      orb.y += ((player.y - orb.y) / distance) * pull;
+    }
     if (distance <= player.radius + orb.radius) {
       orb.collected = true;
       orb.respawnTimer = 4.0;
