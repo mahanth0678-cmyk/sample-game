@@ -5,6 +5,7 @@ const healthBarFill = document.getElementById("health-bar-fill");
 const healthText = document.getElementById("health-text");
 const scoreText = document.getElementById("score-text");
 const waveText = document.getElementById("wave-text");
+const zoneText = document.getElementById("zone-text");
 
 // Arena configuration & boundaries
 const ARENA = {
@@ -18,9 +19,44 @@ const ARENA = {
 const state = {
   score: 0,
   wave: 1,
+  activeZone: null,
   keys: new Set(),
   mouse: { x: ARENA.width / 2, y: ARENA.height / 2 },
 };
+
+// Colored arena zones
+const zones = [
+  {
+    id: "heal",
+    label: "HEAL ZONE",
+    x: 170,
+    y: 160,
+    radius: 65,
+    color: "#3fb950",
+    fill: "rgba(63, 185, 80, 0.16)",
+    activeFill: "rgba(63, 185, 80, 0.32)",
+  },
+  {
+    id: "boost",
+    label: "BOOST ZONE",
+    x: 790,
+    y: 160,
+    radius: 65,
+    color: "#d29922",
+    fill: "rgba(210, 153, 34, 0.16)",
+    activeFill: "rgba(210, 153, 34, 0.32)",
+  },
+  {
+    id: "hazard",
+    label: "HAZARD ZONE",
+    x: 480,
+    y: 470,
+    radius: 75,
+    color: "#f85149",
+    fill: "rgba(248, 81, 73, 0.16)",
+    activeFill: "rgba(248, 81, 73, 0.32)",
+  },
+];
 
 // Player character
 const player = {
@@ -87,12 +123,36 @@ function updatePlayer(dt) {
   player.angle = Math.atan2(state.mouse.y - player.y, state.mouse.x - player.x);
 }
 
+function checkZoneCollisions() {
+  state.activeZone = null;
+  for (const zone of zones) {
+    const dx = player.x - zone.x;
+    const dy = player.y - zone.y;
+    const distance = Math.hypot(dx, dy);
+    const isInside = distance <= zone.radius + player.radius;
+    zone.active = isInside;
+    if (isInside) {
+      state.activeZone = zone;
+    }
+  }
+}
+
 function updateHUD() {
   const hpPct = Math.max(0, Math.min(100, (player.hp / player.maxHp) * 100));
   healthBarFill.style.width = `${hpPct}%`;
   healthText.textContent = `${player.hp} / ${player.maxHp}`;
   scoreText.textContent = state.score.toString();
   waveText.textContent = `WAVE ${state.wave}`;
+
+  if (state.activeZone) {
+    zoneText.textContent = `ZONE: ${state.activeZone.label}`;
+    zoneText.style.color = state.activeZone.color;
+    zoneText.style.borderColor = state.activeZone.color;
+  } else {
+    zoneText.textContent = "ZONE: NONE";
+    zoneText.style.color = "";
+    zoneText.style.borderColor = "";
+  }
 }
 
 function drawArena() {
@@ -124,6 +184,43 @@ function drawArena() {
     ARENA.width - ARENA.wallThickness,
     ARENA.height - ARENA.wallThickness
   );
+}
+
+function drawZones(now) {
+  const pulse = (Math.sin(now / 350) + 1) / 2; // 0..1
+
+  for (const zone of zones) {
+    ctx.save();
+
+    // Zone fill
+    ctx.beginPath();
+    ctx.arc(zone.x, zone.y, zone.radius, 0, Math.PI * 2);
+    ctx.fillStyle = zone.active ? zone.activeFill : zone.fill;
+    ctx.fill();
+
+    // Zone border
+    ctx.lineWidth = zone.active ? 3 : 2;
+    ctx.strokeStyle = zone.color;
+    ctx.stroke();
+
+    // Pulsing outer indicator ring
+    ctx.beginPath();
+    ctx.arc(zone.x, zone.y, zone.radius + 4 + pulse * 6, 0, Math.PI * 2);
+    ctx.strokeStyle = zone.color;
+    ctx.globalAlpha = zone.active ? 0.65 : 0.25;
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    // Zone label
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = zone.color;
+    ctx.font = "700 12px 'Segoe UI', system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(zone.label, zone.x, zone.y);
+
+    ctx.restore();
+  }
 }
 
 function drawPlayer() {
@@ -165,9 +262,11 @@ function gameLoop(now) {
   lastTime = now;
 
   updatePlayer(dt);
+  checkZoneCollisions();
   updateHUD();
 
   drawArena();
+  drawZones(now);
   drawPlayer();
 
   requestAnimationFrame(gameLoop);
