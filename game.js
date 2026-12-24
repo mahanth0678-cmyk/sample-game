@@ -6,6 +6,7 @@ const healthText = document.getElementById("health-text");
 const scoreText = document.getElementById("score-text");
 const waveText = document.getElementById("wave-text");
 const zoneText = document.getElementById("zone-text");
+const abilityText = document.getElementById("ability-text");
 
 // Arena configuration & boundaries
 const ARENA = {
@@ -20,6 +21,8 @@ const state = {
   score: 0,
   wave: 1,
   activeZone: null,
+  previousZoneId: null,
+  abilityBursts: [],
   keys: new Set(),
   mouse: { x: ARENA.width / 2, y: ARENA.height / 2 },
 };
@@ -29,6 +32,7 @@ const zones = [
   {
     id: "heal",
     label: "HEAL ZONE",
+    ability: "REGENERATION",
     x: 170,
     y: 160,
     radius: 65,
@@ -39,6 +43,7 @@ const zones = [
   {
     id: "boost",
     label: "BOOST ZONE",
+    ability: "OVERDRIVE",
     x: 790,
     y: 160,
     radius: 65,
@@ -49,6 +54,7 @@ const zones = [
   {
     id: "hazard",
     label: "HAZARD ZONE",
+    ability: "PLASMA SURGE",
     x: 480,
     y: 470,
     radius: 75,
@@ -63,6 +69,7 @@ const player = {
   x: ARENA.width / 2,
   y: ARENA.height / 2,
   radius: 16,
+  baseSpeed: 260,
   speed: 260, // pixels per second
   angle: 0,
   hp: 100,
@@ -137,21 +144,66 @@ function checkZoneCollisions() {
   }
 }
 
+function applyZoneAbility(dt) {
+  const currentId = state.activeZone ? state.activeZone.id : null;
+
+  // Trigger visual burst when entering a new zone
+  if (currentId !== state.previousZoneId) {
+    if (state.activeZone) {
+      state.abilityBursts.push({
+        x: player.x,
+        y: player.y,
+        radius: player.radius,
+        maxRadius: player.radius + 48,
+        alpha: 0.9,
+        color: state.activeZone.color,
+      });
+    }
+    state.previousZoneId = currentId;
+  }
+
+  // Reset speed to base before applying active ability
+  player.speed = player.baseSpeed;
+
+  if (!state.activeZone) return;
+
+  switch (state.activeZone.id) {
+    case "heal":
+      player.hp = Math.min(player.maxHp, player.hp + 18 * dt);
+      break;
+    case "boost":
+      player.speed = player.baseSpeed * 1.65;
+      break;
+    case "hazard":
+      player.hp = Math.max(0, player.hp - 12 * dt);
+      state.score += 30 * dt;
+      break;
+  }
+}
+
 function updateHUD() {
   const hpPct = Math.max(0, Math.min(100, (player.hp / player.maxHp) * 100));
   healthBarFill.style.width = `${hpPct}%`;
-  healthText.textContent = `${player.hp} / ${player.maxHp}`;
-  scoreText.textContent = state.score.toString();
+  healthText.textContent = `${Math.round(player.hp)} / ${player.maxHp}`;
+  scoreText.textContent = Math.floor(state.score).toString();
   waveText.textContent = `WAVE ${state.wave}`;
 
   if (state.activeZone) {
     zoneText.textContent = `ZONE: ${state.activeZone.label}`;
     zoneText.style.color = state.activeZone.color;
     zoneText.style.borderColor = state.activeZone.color;
+
+    abilityText.textContent = `ABILITY: ${state.activeZone.ability}`;
+    abilityText.style.color = state.activeZone.color;
+    abilityText.style.borderColor = state.activeZone.color;
   } else {
     zoneText.textContent = "ZONE: NONE";
     zoneText.style.color = "";
     zoneText.style.borderColor = "";
+
+    abilityText.textContent = "ABILITY: NONE";
+    abilityText.style.color = "";
+    abilityText.style.borderColor = "";
   }
 }
 
@@ -223,6 +275,41 @@ function drawZones(now) {
   }
 }
 
+function drawAbilityEffects(dt) {
+  // Active ability aura around player
+  if (state.activeZone) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(player.x, player.y, player.radius + 10, 0, Math.PI * 2);
+    ctx.strokeStyle = state.activeZone.color;
+    ctx.lineWidth = 2.5;
+    ctx.globalAlpha = 0.75;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Expanding burst rings on ability change
+  for (let i = state.abilityBursts.length - 1; i >= 0; i--) {
+    const burst = state.abilityBursts[i];
+    burst.radius += 140 * dt;
+    burst.alpha -= 1.8 * dt;
+
+    if (burst.alpha <= 0 || burst.radius >= burst.maxRadius) {
+      state.abilityBursts.splice(i, 1);
+      continue;
+    }
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(burst.x, burst.y, burst.radius, 0, Math.PI * 2);
+    ctx.strokeStyle = burst.color;
+    ctx.lineWidth = 3;
+    ctx.globalAlpha = Math.max(0, burst.alpha);
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+
 function drawPlayer() {
   ctx.save();
   ctx.translate(player.x, player.y);
@@ -263,10 +350,12 @@ function gameLoop(now) {
 
   updatePlayer(dt);
   checkZoneCollisions();
+  applyZoneAbility(dt);
   updateHUD();
 
   drawArena();
   drawZones(now);
+  drawAbilityEffects(dt);
   drawPlayer();
 
   requestAnimationFrame(gameLoop);
