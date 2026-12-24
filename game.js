@@ -67,6 +67,8 @@ const state = {
   comboMultiplier: 1,
   comboTimer: 0,
   abilitiesUsed: new Set(),
+  zoneSwitchIdleTimer: 0,
+  bestScore: Number(localStorage.getItem("arenaBestScore") || 0),
   targetZoneId: "magnet",
   survivalTimer: 0,
   elapsedTime: 0,
@@ -371,6 +373,7 @@ function applyZoneAbility(dt) {
       }
 
       if (state.lastVisitedZoneId && state.lastVisitedZoneId !== currentId) {
+        state.zoneSwitchIdleTimer = 0;
         if (state.comboTimer > 0) {
           state.comboMultiplier = Math.min(3, state.comboMultiplier + 1);
         }
@@ -440,7 +443,7 @@ function updateHazards(dt) {
   const levelMult = state.level === 5 ? 1.55 : state.level === 4 ? 1.5 : state.level === 3 ? 1.45 : state.level === 2 ? 1.35 : 1.15;
   const activeAbilityId = state.activeZone ? state.activeZone.id : (state.abilityBuffTimer > 0 && state.abilityBuffZone ? state.abilityBuffZone.id : null);
   const frostMult = activeAbilityId === "frost" ? 0.55 : 1;
-  const speedMult = levelMult * frostMult * (1 + Math.min(0.6, state.elapsedTime / 60));
+  const speedMult = levelMult * frostMult * (1 + Math.min(0.9, state.elapsedTime / 45));
 
   for (const h of hazards) {
     if (h.finalOnly && state.level < 5) continue;
@@ -722,21 +725,29 @@ function startLevel5() {
 
 function updateLevel5(dt) {
   state.level5Timer = Math.max(0, state.level5Timer - dt);
+  state.zoneSwitchIdleTimer += dt;
   state.objectiveTimer -= dt;
   if (state.objectiveTimer <= 0) {
     state.objectiveTimer = 10;
     pickNextTargetZone(state.targetZoneId);
   }
 
+  const pct = Math.min(100, Math.round(((75 - state.level5Timer) / 75) * 100));
   const targetZone = zones.find((z) => z.id === state.targetZoneId);
   const targetLabel = targetZone ? `${targetZone.label} (${targetZone.ability})` : "ANY ZONE";
-  tutorialStepText.textContent = `FINAL ARENA (${state.objectiveTimer.toFixed(1)}s): Switch to ${targetLabel}`;
-  tutorialProgress.textContent = `FINAL: ${state.level5Timer.toFixed(1)}s`;
+  const idleWarn = state.zoneSwitchIdleTimer > 8 ? " [SWITCH ZONES!]" : "";
+  tutorialStepText.textContent = `FINAL ARENA (${state.objectiveTimer.toFixed(1)}s): Switch to ${targetLabel}${idleWarn}`;
+  tutorialProgress.textContent = `FINAL: ${state.level5Timer.toFixed(1)}s (${pct}%)`;
 
   if (state.level5Timer <= 0 && !state.level5Completed) {
     state.level5Completed = true;
+    const finalScore = Math.floor(state.score);
+    if (finalScore > state.bestScore) {
+      state.bestScore = finalScore;
+      localStorage.setItem("arenaBestScore", String(finalScore));
+    }
     const mastery = state.abilitiesUsed.size >= 6 ? "MASTERED!" : `${state.abilitiesUsed.size}/6 Abilities`;
-    level5ScoreText.textContent = `You conquered the Final Arena! Score: ${Math.floor(state.score)} | Switches: ${state.successfulSwitches} | ${mastery}`;
+    level5ScoreText.textContent = `Final Score: ${finalScore} (Best: ${state.bestScore}) | Switches: ${state.successfulSwitches} | ${mastery}`;
     level5CompleteOverlay.classList.remove("hidden");
   }
 }
@@ -777,6 +788,7 @@ function restartTutorial() {
   state.comboMultiplier = 1;
   state.comboTimer = 0;
   state.abilitiesUsed.clear();
+  state.zoneSwitchIdleTimer = 0;
   state.targetZoneId = "magnet";
   state.survivalTimer = 0;
   state.elapsedTime = 0;
