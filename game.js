@@ -13,6 +13,9 @@ const tutorialStepText = document.getElementById("tutorial-step-text");
 const tutorialProgress = document.getElementById("tutorial-progress");
 const tutorialCompleteOverlay = document.getElementById("tutorial-complete");
 const restartBtn = document.getElementById("restart-btn");
+const level2CompleteOverlay = document.getElementById("level2-complete");
+const finalScoreText = document.getElementById("final-score-text");
+const playAgainBtn = document.getElementById("play-again-btn");
 const gameOverOverlay = document.getElementById("game-over");
 const retryBtn = document.getElementById("retry-btn");
 
@@ -28,6 +31,9 @@ const ARENA = {
 const state = {
   score: 0,
   wave: 1,
+  level: 1,
+  level2Timer: 30,
+  level2Completed: false,
   gameOver: false,
   activeZone: null,
   previousZoneId: null,
@@ -272,9 +278,10 @@ function applyZoneAbility(dt) {
 }
 
 function updateHazards(dt) {
+  const speedMult = state.level === 2 ? 1.25 : 1;
   for (const h of hazards) {
-    h.x += h.vx * dt;
-    h.y += h.vy * dt;
+    h.x += h.vx * speedMult * dt;
+    h.y += h.vy * speedMult * dt;
 
     const minX = ARENA.wallThickness + h.radius;
     const maxX = ARENA.width - ARENA.wallThickness - h.radius;
@@ -372,7 +379,42 @@ function updateTutorial() {
   }
 }
 
+function startLevel2() {
+  state.level = 2;
+  state.wave = 2;
+  state.level2Timer = 30;
+  state.level2Completed = false;
+  state.tutorial.completed = false;
+
+  player.x = ARENA.width / 2;
+  player.y = ARENA.height / 2;
+  player.hp = player.maxHp;
+  player.invulnTimer = 0;
+  player.shieldTimer = 0;
+  player.shieldCooldown = 0;
+
+  tutorialCompleteOverlay.classList.add("hidden");
+  updateHUD();
+}
+
+function updateLevel2(dt) {
+  state.level2Timer = Math.max(0, state.level2Timer - dt);
+  tutorialStepText.textContent = "Level 2: Survive the faster hazards until time expires!";
+  tutorialProgress.textContent = `TIME: ${state.level2Timer.toFixed(1)}s`;
+
+  if (state.level2Timer <= 0 && !state.level2Completed) {
+    state.level2Completed = true;
+    finalScoreText.textContent = `You survived Level 2! Final Score: ${Math.floor(state.score)}`;
+    level2CompleteOverlay.classList.remove("hidden");
+  }
+}
+
 function restartTutorial() {
+  state.level = 1;
+  state.wave = 1;
+  state.level2Timer = 30;
+  state.level2Completed = false;
+
   player.x = ARENA.width / 2;
   player.y = ARENA.height / 2;
   player.hp = player.maxHp;
@@ -400,12 +442,14 @@ function restartTutorial() {
   }
 
   tutorialCompleteOverlay.classList.add("hidden");
+  level2CompleteOverlay.classList.add("hidden");
   gameOverOverlay.classList.add("hidden");
   updateHUD();
   updateTutorial();
 }
 
-restartBtn.addEventListener("click", restartTutorial);
+restartBtn.addEventListener("click", startLevel2);
+playAgainBtn.addEventListener("click", restartTutorial);
 retryBtn.addEventListener("click", restartTutorial);
 
 function updateHUD() {
@@ -673,7 +717,12 @@ function gameLoop(now) {
   const dt = Math.min(0.05, (now - lastTime) / 1000);
   lastTime = now;
 
-  if (!state.tutorial.completed && !state.gameOver) {
+  const isPaused =
+    state.gameOver ||
+    (state.level === 1 && state.tutorial.completed) ||
+    (state.level === 2 && state.level2Completed);
+
+  if (!isPaused) {
     updatePlayer(dt);
     updateHazards(dt);
     updateSurvivalAndBonuses(dt);
@@ -681,7 +730,11 @@ function gameLoop(now) {
     applyZoneAbility(dt);
     checkHazardCollisions(dt);
     checkOrbCollisions(dt);
-    updateTutorial();
+    if (state.level === 1) {
+      updateTutorial();
+    } else {
+      updateLevel2(dt);
+    }
   }
   updateHUD();
 
