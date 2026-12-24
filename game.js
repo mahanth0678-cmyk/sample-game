@@ -21,6 +21,9 @@ const playAgainBtn = document.getElementById("play-again-btn");
 const level3CompleteOverlay = document.getElementById("level3-complete");
 const level3ScoreText = document.getElementById("level3-score-text");
 const playAgainL3Btn = document.getElementById("play-again-l3-btn");
+const level4CompleteOverlay = document.getElementById("level4-complete");
+const level4ScoreText = document.getElementById("level4-score-text");
+const playAgainL4Btn = document.getElementById("play-again-l4-btn");
 const gameOverOverlay = document.getElementById("game-over");
 const retryBtn = document.getElementById("retry-btn");
 
@@ -41,6 +44,8 @@ const state = {
   level2Completed: false,
   level3Timer: 40,
   level3Completed: false,
+  level4Timer: 60,
+  level4Completed: false,
   objectiveTimer: 10,
   gameOver: false,
   activeZone: null,
@@ -588,6 +593,8 @@ function startLevel3() {
   state.wave = 3;
   state.level3Timer = 40;
   state.level3Completed = false;
+  state.level4Timer = 60;
+  state.level4Completed = false;
   state.objectiveTimer = 10;
   pickNextTargetZone(state.activeZone ? state.activeZone.id : null);
 
@@ -622,6 +629,45 @@ function updateLevel3(dt) {
   }
 }
 
+function startLevel4() {
+  state.level = 4;
+  state.wave = 4;
+  state.level4Timer = 60;
+  state.level4Completed = false;
+  state.objectiveTimer = 10;
+  pickNextTargetZone(state.activeZone ? state.activeZone.id : null);
+
+  player.x = ARENA.width / 2;
+  player.y = ARENA.height / 2;
+  player.hp = player.maxHp;
+  player.invulnTimer = 0;
+  player.shieldTimer = 0;
+  player.shieldCooldown = 0;
+
+  level3CompleteOverlay.classList.add("hidden");
+  updateHUD();
+}
+
+function updateLevel4(dt) {
+  state.level4Timer = Math.max(0, state.level4Timer - dt);
+  state.objectiveTimer -= dt;
+  if (state.objectiveTimer <= 0) {
+    state.objectiveTimer = 10;
+    pickNextTargetZone(state.targetZoneId);
+  }
+
+  const targetZone = zones.find((z) => z.id === state.targetZoneId);
+  const targetLabel = targetZone ? `${targetZone.label} (${targetZone.ability})` : "ANY ZONE";
+  tutorialStepText.textContent = `Survival Trial (${state.objectiveTimer.toFixed(1)}s): Switch to ${targetLabel}`;
+  tutorialProgress.textContent = `TIME: ${state.level4Timer.toFixed(1)}s`;
+
+  if (state.level4Timer <= 0 && !state.level4Completed) {
+    state.level4Completed = true;
+    level4ScoreText.textContent = `Final Level Unlocked! Survival Time: 60.0s | Final Score: ${Math.floor(state.score)} | Switches: ${state.successfulSwitches}`;
+    level4CompleteOverlay.classList.remove("hidden");
+  }
+}
+
 function restartTutorial() {
   state.level = 1;
   state.wave = 1;
@@ -629,6 +675,8 @@ function restartTutorial() {
   state.level2Completed = false;
   state.level3Timer = 40;
   state.level3Completed = false;
+  state.level4Timer = 60;
+  state.level4Completed = false;
   state.objectiveTimer = 10;
 
   player.x = ARENA.width / 2;
@@ -674,6 +722,7 @@ function restartTutorial() {
   tutorialCompleteOverlay.classList.add("hidden");
   level2CompleteOverlay.classList.add("hidden");
   level3CompleteOverlay.classList.add("hidden");
+  level4CompleteOverlay.classList.add("hidden");
   gameOverOverlay.classList.add("hidden");
   updateHUD();
   updateTutorial();
@@ -681,7 +730,8 @@ function restartTutorial() {
 
 restartBtn.addEventListener("click", startLevel2);
 playAgainBtn.addEventListener("click", startLevel3);
-playAgainL3Btn.addEventListener("click", restartTutorial);
+playAgainL3Btn.addEventListener("click", startLevel4);
+playAgainL4Btn.addEventListener("click", restartTutorial);
 retryBtn.addEventListener("click", restartTutorial);
 
 function updateHUD() {
@@ -996,7 +1046,8 @@ function gameLoop(now) {
     state.gameOver ||
     (state.level === 1 && state.tutorial.completed) ||
     (state.level === 2 && state.level2Completed) ||
-    (state.level === 3 && state.level3Completed);
+    (state.level === 3 && state.level3Completed) ||
+    (state.level === 4 && state.level4Completed);
 
   if (!isPaused) {
     updatePlayer(dt);
@@ -1010,8 +1061,10 @@ function gameLoop(now) {
       updateTutorial();
     } else if (state.level === 2) {
       updateLevel2(dt);
-    } else {
+    } else if (state.level === 3) {
       updateLevel3(dt);
+    } else {
+      updateLevel4(dt);
     }
   }
   updateHUD();
