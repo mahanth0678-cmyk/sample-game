@@ -46,6 +46,11 @@ const state = {
   activeZone: null,
   previousZoneId: null,
   lastVisitedZoneId: null,
+  abilityBuffZone: null,
+  abilityBuffTimer: 0,
+  surgeZoneId: null,
+  surgeTimer: 0,
+  surgeCooldown: 6,
   successfulSwitches: 0,
   collisions: 0,
   targetZoneId: "magnet",
@@ -258,16 +263,30 @@ function triggerBonus(amount, label) {
 }
 
 function updateSurvivalAndBonuses(dt) {
+  state.elapsedTime += dt;
   state.survivalTimer += dt;
   if (state.survivalTimer >= 10) {
     state.survivalTimer -= 10;
     triggerBonus(25, "SURVIVAL");
   }
-  switchesText.textContent = `SWITCHES: ${state.successfulSwitches}`;
-  collisionsText.textContent = `HITS: ${state.collisions}`;
-
   if (state.bonusTimer > 0) {
     state.bonusTimer = Math.max(0, state.bonusTimer - dt);
+  }
+
+  // Timed Surge Opportunity
+  if (state.surgeTimer > 0) {
+    state.surgeTimer = Math.max(0, state.surgeTimer - dt);
+    if (state.surgeTimer <= 0) {
+      state.surgeZoneId = null;
+      state.surgeCooldown = 8;
+    }
+  } else {
+    state.surgeCooldown -= dt;
+    if (state.surgeCooldown <= 0) {
+      const next = zones[Math.floor(Math.random() * zones.length)];
+      state.surgeZoneId = next.id;
+      state.surgeTimer = 5.0;
+    }
   }
 }
 
@@ -284,6 +303,16 @@ function applyZoneAbility(dt) {
   // Trigger visual burst when entering a new zone
   if (currentId !== state.previousZoneId) {
     if (state.activeZone) {
+      state.abilityBuffZone = state.activeZone;
+      state.abilityBuffTimer = 3.5;
+
+      if (state.surgeZoneId === currentId && state.surgeTimer > 0) {
+        triggerBonus(40, "SURGE");
+        state.surgeZoneId = null;
+        state.surgeTimer = 0;
+        state.surgeCooldown = 8;
+      }
+
       if (state.lastVisitedZoneId && state.lastVisitedZoneId !== currentId) {
         triggerBonus(15, "ZONE SWITCH");
       }
@@ -311,14 +340,26 @@ function applyZoneAbility(dt) {
     state.previousZoneId = currentId;
   }
 
+  if (state.abilityBuffTimer > 0) {
+    state.abilityBuffTimer = Math.max(0, state.abilityBuffTimer - dt);
+    if (state.abilityBuffTimer <= 0) {
+      state.abilityBuffZone = null;
+    }
+  }
+
   // Reset speed to base before applying active ability
   player.speed = player.baseSpeed;
 
-  if (!state.activeZone) return;
+  const effectiveZone = state.activeZone || (state.abilityBuffTimer > 0 ? state.abilityBuffZone : null);
+  if (!effectiveZone) return;
 
-  state.tutorial.visitedZones.add(state.activeZone.id);
+  if (state.activeZone) {
+    state.tutorial.visitedZones.add(state.activeZone.id);
+    state.abilityBuffTimer = 3.5;
+    state.abilityBuffZone = state.activeZone;
+  }
 
-  switch (state.activeZone.id) {
+  switch (effectiveZone.id) {
     case "heal":
       player.hp = Math.min(player.maxHp, player.hp + 18 * dt);
       break;
@@ -335,11 +376,10 @@ function applyZoneAbility(dt) {
 }
 
 function updateHazards(dt) {
-  state.elapsedTime += dt;
-  const gradualScale = 1 + Math.min(0.6, state.elapsedTime / 60);
   const levelMult = state.level === 2 ? 1.25 : 1;
-  const frostMult = state.activeZone && state.activeZone.id === "frost" ? 0.55 : 1;
-  const speedMult = levelMult * frostMult * gradualScale;
+  const activeAbilityId = state.activeZone ? state.activeZone.id : (state.abilityBuffTimer > 0 && state.abilityBuffZone ? state.abilityBuffZone.id : null);
+  const frostMult = activeAbilityId === "frost" ? 0.55 : 1;
+  const speedMult = levelMult * frostMult * (1 + Math.min(0.6, state.elapsedTime / 60));
 
   for (const h of hazards) {
     if (h.pattern === "sine") {
@@ -425,7 +465,8 @@ function checkOrbCollisions(dt) {
       continue;
     }
     const distance = Math.hypot(player.x - orb.x, player.y - orb.y);
-    if (state.activeZone && state.activeZone.id === "magnet" && distance < 240 && distance > 1) {
+    const activeAbilityId = state.activeZone ? state.activeZone.id : (state.abilityBuffTimer > 0 && state.abilityBuffZone ? state.abilityBuffZone.id : null);
+    if (activeAbilityId === "magnet" && distance < 240 && distance > 1) {
       const pull = 220 * dt;
       orb.x += ((player.x - orb.x) / distance) * pull;
       orb.y += ((player.y - orb.y) / distance) * pull;
@@ -561,6 +602,11 @@ function restartTutorial() {
   state.activeZone = null;
   state.previousZoneId = null;
   state.lastVisitedZoneId = null;
+  state.abilityBuffZone = null;
+  state.abilityBuffTimer = 0;
+  state.surgeZoneId = null;
+  state.surgeTimer = 0;
+  state.surgeCooldown = 6;
   state.successfulSwitches = 0;
   state.collisions = 0;
   state.targetZoneId = "magnet";
@@ -600,19 +646,13 @@ function updateHUD() {
   scoreText.textContent = Math.floor(state.score).toString();
   waveText.textContent = `WAVE ${state.wave}`;
 
-  if (state.activeZone) {
-    zoneText.textContent = `ZONE: ${state.activeZone.label}`;
-    zoneText.style.color = state.activeZone.color;
-    zoneText.style.borderColor = state.activeZone.color;
-
-    abilityText.textContent = `ABILITY: ${state.activeZone.ability}`;
-    abilityText.style.color = state.activeZone.color;
-    abilityText.style.borderColor = state.activeZone.color;
+  const effectiveAbilityZone = state.activeZone || (state.abilityBuffTimer > 0 ? state.abilityBuffZone : null);
+  if (effectiveAbilityZone) {
+    const dur = state.abilityBuffTimer > 0 ? ` (${state.abilityBuffTimer.toFixed(1)}s)` : "";
+    abilityText.textContent = `ABILITY: ${effectiveAbilityZone.ability}${dur}`;
+    abilityText.style.color = effectiveAbilityZone.color;
+    abilityText.style.borderColor = effectiveAbilityZone.color;
   } else {
-    zoneText.textContent = "ZONE: NONE";
-    zoneText.style.color = "";
-    zoneText.style.borderColor = "";
-
     abilityText.textContent = "ABILITY: NONE";
     abilityText.style.color = "";
     abilityText.style.borderColor = "";
@@ -700,6 +740,18 @@ function drawZones(now) {
     ctx.globalAlpha = zone.active ? 0.65 : 0.25;
     ctx.lineWidth = 1.5;
     ctx.stroke();
+
+    // Timed Surge Opportunity highlight
+    if (state.surgeZoneId === zone.id && state.surgeTimer > 0) {
+      ctx.beginPath();
+      ctx.arc(zone.x, zone.y, zone.radius + 10, 0, Math.PI * 2);
+      ctx.strokeStyle = "#f0f6fc";
+      ctx.globalAlpha = 0.9;
+      ctx.lineWidth = 2.5;
+      ctx.setLineDash([6, 4]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
 
     // Zone label
     ctx.globalAlpha = 1;
