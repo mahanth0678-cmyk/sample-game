@@ -19,7 +19,7 @@
       </div>
 
       <div class="hud-group hud-center">
-        <span class="hud-badge">PHASE 3</span>
+        <span class="hud-badge">PHASE 4</span>
         <span id="wave-text" class="hud-value">WAVE 1</span>
         <span id="zone-text" class="hud-badge">ZONE: NONE</span>
         <span id="ability-text" class="hud-badge">ABILITY: NONE</span>
@@ -31,8 +31,21 @@
       </div>
     </header>
 
+    <!-- Tutorial Objective Banner -->
+    <div id="tutorial-banner" aria-live="polite">
+      <span id="tutorial-step-text">Objective: Move using WASD or Arrow Keys</span>
+      <span id="tutorial-progress" class="hud-badge">0 / 5</span>
+    </div>
+
     <!-- Single-Screen Arena -->
-    <canvas id="arena" width="960" height="600"></canvas>
+    <div class="arena-wrapper">
+      <canvas id="arena" width="960" height="600"></canvas>
+      <div id="tutorial-complete" class="overlay hidden">
+        <h2>TUTORIAL COMPLETE!</h2>
+        <p>You mastered movement, all three zones, and score collection.</p>
+        <button id="restart-btn" type="button">Play Again</button>
+      </div>
+    </div>
 
     <!-- Controls Hint -->
     <footer id="controls-hint">

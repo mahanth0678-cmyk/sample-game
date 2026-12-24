@@ -7,6 +7,10 @@ const scoreText = document.getElementById("score-text");
 const waveText = document.getElementById("wave-text");
 const zoneText = document.getElementById("zone-text");
 const abilityText = document.getElementById("ability-text");
+const tutorialStepText = document.getElementById("tutorial-step-text");
+const tutorialProgress = document.getElementById("tutorial-progress");
+const tutorialCompleteOverlay = document.getElementById("tutorial-complete");
+const restartBtn = document.getElementById("restart-btn");
 
 // Arena configuration & boundaries
 const ARENA = {
@@ -23,9 +27,24 @@ const state = {
   activeZone: null,
   previousZoneId: null,
   abilityBursts: [],
+  tutorial: {
+    moved: false,
+    visitedZones: new Set(),
+    targetScore: 50,
+    completed: false,
+  },
   keys: new Set(),
   mouse: { x: ARENA.width / 2, y: ARENA.height / 2 },
 };
+
+// Collectible score orbs
+const orbs = [
+  { x: 320, y: 260, radius: 9, collected: false },
+  { x: 640, y: 260, radius: 9, collected: false },
+  { x: 320, y: 380, radius: 9, collected: false },
+  { x: 640, y: 380, radius: 9, collected: false },
+  { x: 480, y: 180, radius: 9, collected: false },
+];
 
 // Colored arena zones
 const zones = [
@@ -114,6 +133,10 @@ function updatePlayer(dt) {
     dy *= inv;
   }
 
+  if (dx !== 0 || dy !== 0) {
+    state.tutorial.moved = true;
+  }
+
   player.x += dx * player.speed * dt;
   player.y += dy * player.speed * dt;
 
@@ -167,6 +190,8 @@ function applyZoneAbility(dt) {
 
   if (!state.activeZone) return;
 
+  state.tutorial.visitedZones.add(state.activeZone.id);
+
   switch (state.activeZone.id) {
     case "heal":
       player.hp = Math.min(player.maxHp, player.hp + 18 * dt);
@@ -180,6 +205,70 @@ function applyZoneAbility(dt) {
       break;
   }
 }
+
+function checkOrbCollisions() {
+  for (const orb of orbs) {
+    if (orb.collected) continue;
+    const distance = Math.hypot(player.x - orb.x, player.y - orb.y);
+    if (distance <= player.radius + orb.radius) {
+      orb.collected = true;
+      state.score += 10;
+    }
+  }
+}
+
+function updateTutorial() {
+  const t = state.tutorial;
+  const stepsDone =
+    (t.moved ? 1 : 0) +
+    (t.visitedZones.has("heal") ? 1 : 0) +
+    (t.visitedZones.has("boost") ? 1 : 0) +
+    (t.visitedZones.has("hazard") ? 1 : 0) +
+    (state.score >= t.targetScore ? 1 : 0);
+
+  tutorialProgress.textContent = `${stepsDone} / 5`;
+
+  if (!t.moved) {
+    tutorialStepText.textContent = "Objective: Move using WASD or Arrow Keys";
+  } else if (!t.visitedZones.has("heal")) {
+    tutorialStepText.textContent = "Objective: Enter the green HEAL ZONE (top-left)";
+  } else if (!t.visitedZones.has("boost")) {
+    tutorialStepText.textContent = "Objective: Enter the amber BOOST ZONE (top-right)";
+  } else if (!t.visitedZones.has("hazard")) {
+    tutorialStepText.textContent = "Objective: Enter the red HAZARD ZONE (bottom)";
+  } else if (state.score < t.targetScore) {
+    tutorialStepText.textContent = `Objective: Collect orbs to reach ${t.targetScore} SCORE`;
+  } else if (!t.completed) {
+    t.completed = true;
+    tutorialStepText.textContent = "Tutorial Complete! All objectives cleared.";
+    tutorialCompleteOverlay.classList.remove("hidden");
+  }
+}
+
+function restartTutorial() {
+  player.x = ARENA.width / 2;
+  player.y = ARENA.height / 2;
+  player.hp = player.maxHp;
+  player.speed = player.baseSpeed;
+
+  state.score = 0;
+  state.activeZone = null;
+  state.previousZoneId = null;
+  state.abilityBursts = [];
+  state.tutorial.moved = false;
+  state.tutorial.visitedZones.clear();
+  state.tutorial.completed = false;
+
+  for (const orb of orbs) {
+    orb.collected = false;
+  }
+
+  tutorialCompleteOverlay.classList.add("hidden");
+  updateHUD();
+  updateTutorial();
+}
+
+restartBtn.addEventListener("click", restartTutorial);
 
 function updateHUD() {
   const hpPct = Math.max(0, Math.min(100, (player.hp / player.maxHp) * 100));
@@ -310,6 +399,27 @@ function drawAbilityEffects(dt) {
   }
 }
 
+function drawOrbs(now) {
+  const bob = Math.sin(now / 250) * 2.5;
+  for (const orb of orbs) {
+    if (orb.collected) continue;
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(orb.x, orb.y + bob, orb.radius + 4, 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(121, 192, 255, 0.2)";
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.arc(orb.x, orb.y + bob, orb.radius, 0, Math.PI * 2);
+    ctx.fillStyle = "#79c0ff";
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = "#f0f6fc";
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+
 function drawPlayer() {
   ctx.save();
   ctx.translate(player.x, player.y);
@@ -348,13 +458,18 @@ function gameLoop(now) {
   const dt = Math.min(0.05, (now - lastTime) / 1000);
   lastTime = now;
 
-  updatePlayer(dt);
-  checkZoneCollisions();
-  applyZoneAbility(dt);
+  if (!state.tutorial.completed) {
+    updatePlayer(dt);
+    checkZoneCollisions();
+    applyZoneAbility(dt);
+    checkOrbCollisions();
+    updateTutorial();
+  }
   updateHUD();
 
   drawArena();
   drawZones(now);
+  drawOrbs(now);
   drawAbilityEffects(dt);
   drawPlayer();
 
