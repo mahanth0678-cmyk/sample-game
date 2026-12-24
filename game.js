@@ -8,6 +8,7 @@ const waveText = document.getElementById("wave-text");
 const zoneText = document.getElementById("zone-text");
 const abilityText = document.getElementById("ability-text");
 const shieldText = document.getElementById("shield-text");
+const bonusText = document.getElementById("bonus-text");
 const tutorialStepText = document.getElementById("tutorial-step-text");
 const tutorialProgress = document.getElementById("tutorial-progress");
 const tutorialCompleteOverlay = document.getElementById("tutorial-complete");
@@ -30,6 +31,10 @@ const state = {
   gameOver: false,
   activeZone: null,
   previousZoneId: null,
+  lastVisitedZoneId: null,
+  survivalTimer: 0,
+  bonusMessage: "",
+  bonusTimer: 0,
   abilityBursts: [],
   tutorial: {
     moved: false,
@@ -196,6 +201,23 @@ function checkZoneCollisions() {
   }
 }
 
+function triggerBonus(amount, label) {
+  state.score += amount;
+  state.bonusMessage = `+${amount} ${label}`;
+  state.bonusTimer = 2.0;
+}
+
+function updateSurvivalAndBonuses(dt) {
+  state.survivalTimer += dt;
+  if (state.survivalTimer >= 10) {
+    state.survivalTimer -= 10;
+    triggerBonus(25, "SURVIVAL");
+  }
+  if (state.bonusTimer > 0) {
+    state.bonusTimer = Math.max(0, state.bonusTimer - dt);
+  }
+}
+
 function applyZoneAbility(dt) {
   if (player.shieldTimer > 0) {
     player.shieldTimer = Math.max(0, player.shieldTimer - dt);
@@ -209,6 +231,11 @@ function applyZoneAbility(dt) {
   // Trigger visual burst when entering a new zone
   if (currentId !== state.previousZoneId) {
     if (state.activeZone) {
+      if (state.lastVisitedZoneId && state.lastVisitedZoneId !== currentId) {
+        triggerBonus(15, "ZONE SWITCH");
+      }
+      state.lastVisitedZoneId = currentId;
+
       state.abilityBursts.push({
         x: player.x,
         y: player.y,
@@ -296,12 +323,22 @@ function checkHazardCollisions(dt) {
   }
 }
 
-function checkOrbCollisions() {
+function checkOrbCollisions(dt) {
+  const pad = ARENA.wallThickness + 24;
   for (const orb of orbs) {
-    if (orb.collected) continue;
+    if (orb.collected) {
+      orb.respawnTimer = (orb.respawnTimer || 0) - dt;
+      if (orb.respawnTimer <= 0) {
+        orb.x = pad + Math.random() * (ARENA.width - pad * 2);
+        orb.y = pad + Math.random() * (ARENA.height - pad * 2);
+        orb.collected = false;
+      }
+      continue;
+    }
     const distance = Math.hypot(player.x - orb.x, player.y - orb.y);
     if (distance <= player.radius + orb.radius) {
       orb.collected = true;
+      orb.respawnTimer = 4.0;
       state.score += 10;
     }
   }
@@ -348,6 +385,10 @@ function restartTutorial() {
   state.gameOver = false;
   state.activeZone = null;
   state.previousZoneId = null;
+  state.lastVisitedZoneId = null;
+  state.survivalTimer = 0;
+  state.bonusMessage = "";
+  state.bonusTimer = 0;
   state.abilityBursts = [];
   state.tutorial.moved = false;
   state.tutorial.visitedZones.clear();
@@ -355,6 +396,7 @@ function restartTutorial() {
 
   for (const orb of orbs) {
     orb.collected = false;
+    orb.respawnTimer = 0;
   }
 
   tutorialCompleteOverlay.classList.add("hidden");
@@ -403,6 +445,15 @@ function updateHUD() {
     shieldText.textContent = "SHIELD: READY";
     shieldText.style.color = "#3fb950";
     shieldText.style.borderColor = "#3fb950";
+  }
+
+  if (state.bonusTimer > 0) {
+    bonusText.style.display = "inline-block";
+    bonusText.textContent = state.bonusMessage;
+    bonusText.style.color = "#d29922";
+    bonusText.style.borderColor = "#d29922";
+  } else {
+    bonusText.style.display = "none";
   }
 }
 
@@ -625,10 +676,11 @@ function gameLoop(now) {
   if (!state.tutorial.completed && !state.gameOver) {
     updatePlayer(dt);
     updateHazards(dt);
+    updateSurvivalAndBonuses(dt);
     checkZoneCollisions();
     applyZoneAbility(dt);
     checkHazardCollisions(dt);
-    checkOrbCollisions();
+    checkOrbCollisions(dt);
     updateTutorial();
   }
   updateHUD();
