@@ -27,6 +27,7 @@ const level4ScoreText = document.getElementById("level4-score-text");
 const playAgainL4Btn = document.getElementById("play-again-l4-btn");
 const level5CompleteOverlay = document.getElementById("level5-complete");
 const level5ScoreText = document.getElementById("level5-score-text");
+const replayFinalBtn = document.getElementById("replay-final-btn");
 const playAgainL5Btn = document.getElementById("play-again-l5-btn");
 const gameOverOverlay = document.getElementById("game-over");
 const retryBtn = document.getElementById("retry-btn");
@@ -747,7 +748,7 @@ function updateLevel5(dt) {
       localStorage.setItem("arenaBestScore", String(finalScore));
     }
     const mastery = state.abilitiesUsed.size >= 6 ? "MASTERED!" : `${state.abilitiesUsed.size}/6 Abilities`;
-    level5ScoreText.textContent = `Final Score: ${finalScore} (Best: ${state.bestScore}) | Switches: ${state.successfulSwitches} | ${mastery}`;
+    level5ScoreText.textContent = `Levels Completed: 5 / 5 | Final Score: ${finalScore} (Best: ${state.bestScore}) | Switches: ${state.successfulSwitches} | ${mastery}`;
     level5CompleteOverlay.classList.remove("hidden");
   }
 }
@@ -823,6 +824,10 @@ restartBtn.addEventListener("click", startLevel2);
 playAgainBtn.addEventListener("click", startLevel3);
 playAgainL3Btn.addEventListener("click", startLevel4);
 playAgainL4Btn.addEventListener("click", startLevel5);
+replayFinalBtn.addEventListener("click", () => {
+  level5CompleteOverlay.classList.add("hidden");
+  startLevel5();
+});
 playAgainL5Btn.addEventListener("click", restartTutorial);
 retryBtn.addEventListener("click", restartTutorial);
 
