@@ -11,6 +11,8 @@ const tutorialStepText = document.getElementById("tutorial-step-text");
 const tutorialProgress = document.getElementById("tutorial-progress");
 const tutorialCompleteOverlay = document.getElementById("tutorial-complete");
 const restartBtn = document.getElementById("restart-btn");
+const gameOverOverlay = document.getElementById("game-over");
+const retryBtn = document.getElementById("retry-btn");
 
 // Arena configuration & boundaries
 const ARENA = {
@@ -24,6 +26,7 @@ const ARENA = {
 const state = {
   score: 0,
   wave: 1,
+  gameOver: false,
   activeZone: null,
   previousZoneId: null,
   abilityBursts: [],
@@ -36,6 +39,13 @@ const state = {
   keys: new Set(),
   mouse: { x: ARENA.width / 2, y: ARENA.height / 2 },
 };
+
+// Moving arena hazards
+const hazards = [
+  { x: 240, y: 240, radius: 14, vx: 150, vy: 0, color: "#ff7b72" },    // Horizontal patrol
+  { x: 720, y: 360, radius: 14, vx: 0, vy: 140, color: "#ff7b72" },    // Vertical patrol
+  { x: 480, y: 120, radius: 16, vx: 120, vy: 110, color: "#ffa657" },  // Diagonal bounce
+];
 
 // Collectible score orbs
 const orbs = [
@@ -93,6 +103,7 @@ const player = {
   angle: 0,
   hp: 100,
   maxHp: 100,
+  invulnTimer: 0,
   color: "#58a6ff",
 };
 
@@ -206,6 +217,55 @@ function applyZoneAbility(dt) {
   }
 }
 
+function updateHazards(dt) {
+  for (const h of hazards) {
+    h.x += h.vx * dt;
+    h.y += h.vy * dt;
+
+    const minX = ARENA.wallThickness + h.radius;
+    const maxX = ARENA.width - ARENA.wallThickness - h.radius;
+    const minY = ARENA.wallThickness + h.radius;
+    const maxY = ARENA.height - ARENA.wallThickness - h.radius;
+
+    if (h.x <= minX || h.x >= maxX) {
+      h.x = Math.max(minX, Math.min(maxX, h.x));
+      h.vx *= -1;
+    }
+    if (h.y <= minY || h.y >= maxY) {
+      h.y = Math.max(minY, Math.min(maxY, h.y));
+      h.vy *= -1;
+    }
+  }
+}
+
+function checkHazardCollisions(dt) {
+  if (player.invulnTimer > 0) {
+    player.invulnTimer = Math.max(0, player.invulnTimer - dt);
+    return;
+  }
+
+  for (const h of hazards) {
+    const distance = Math.hypot(player.x - h.x, player.y - h.y);
+    if (distance <= player.radius + h.radius) {
+      player.hp = Math.max(0, player.hp - 20);
+      player.invulnTimer = 0.8;
+      state.abilityBursts.push({
+        x: player.x,
+        y: player.y,
+        radius: player.radius,
+        maxRadius: player.radius + 36,
+        alpha: 0.9,
+        color: "#f85149",
+      });
+      if (player.hp <= 0) {
+        state.gameOver = true;
+        gameOverOverlay.classList.remove("hidden");
+      }
+      break;
+    }
+  }
+}
+
 function checkOrbCollisions() {
   for (const orb of orbs) {
     if (orb.collected) continue;
@@ -250,8 +310,10 @@ function restartTutorial() {
   player.y = ARENA.height / 2;
   player.hp = player.maxHp;
   player.speed = player.baseSpeed;
+  player.invulnTimer = 0;
 
   state.score = 0;
+  state.gameOver = false;
   state.activeZone = null;
   state.previousZoneId = null;
   state.abilityBursts = [];
@@ -264,11 +326,13 @@ function restartTutorial() {
   }
 
   tutorialCompleteOverlay.classList.add("hidden");
+  gameOverOverlay.classList.add("hidden");
   updateHUD();
   updateTutorial();
 }
 
 restartBtn.addEventListener("click", restartTutorial);
+retryBtn.addEventListener("click", restartTutorial);
 
 function updateHUD() {
   const hpPct = Math.max(0, Math.min(100, (player.hp / player.maxHp) * 100));
@@ -420,7 +484,47 @@ function drawOrbs(now) {
   }
 }
 
+function drawHazards(now) {
+  const spin = now / 180;
+  for (const h of hazards) {
+    ctx.save();
+    ctx.translate(h.x, h.y);
+    ctx.rotate(spin);
+
+    // Outer danger glow
+    ctx.beginPath();
+    ctx.arc(0, 0, h.radius + 4, 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(248, 81, 73, 0.2)";
+    ctx.fill();
+
+    // Hazard core
+    ctx.beginPath();
+    ctx.arc(0, 0, h.radius, 0, Math.PI * 2);
+    ctx.fillStyle = h.color;
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = "#f0f6fc";
+    ctx.stroke();
+
+    // Crosshair/blade indicator
+    ctx.beginPath();
+    ctx.moveTo(-h.radius * 0.7, 0);
+    ctx.lineTo(h.radius * 0.7, 0);
+    ctx.moveTo(0, -h.radius * 0.7);
+    ctx.lineTo(0, h.radius * 0.7);
+    ctx.strokeStyle = "#0b0e14";
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+
+    ctx.restore();
+  }
+}
+
 function drawPlayer() {
+  // Flash player while invulnerable
+  if (player.invulnTimer > 0 && Math.floor(player.invulnTimer * 15) % 2 === 0) {
+    return;
+  }
   ctx.save();
   ctx.translate(player.x, player.y);
   ctx.rotate(player.angle);
@@ -458,10 +562,12 @@ function gameLoop(now) {
   const dt = Math.min(0.05, (now - lastTime) / 1000);
   lastTime = now;
 
-  if (!state.tutorial.completed) {
+  if (!state.tutorial.completed && !state.gameOver) {
     updatePlayer(dt);
+    updateHazards(dt);
     checkZoneCollisions();
     applyZoneAbility(dt);
+    checkHazardCollisions(dt);
     checkOrbCollisions();
     updateTutorial();
   }
@@ -470,6 +576,7 @@ function gameLoop(now) {
   drawArena();
   drawZones(now);
   drawOrbs(now);
+  drawHazards(now);
   drawAbilityEffects(dt);
   drawPlayer();
 
